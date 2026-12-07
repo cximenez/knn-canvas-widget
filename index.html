@@ -19,11 +19,23 @@
   button { font: inherit; color: inherit; background: #f2f5fa; border: 1px solid #aab7c9; border-radius: 5px; padding: 4px 9px; cursor: pointer; }
   button:hover { background: #e5ebf4; }
   :focus-visible { outline: 3px solid #245fad; outline-offset: 2px; }
-  canvas { display: block; width: 100%; height: clamp(190px, calc(100vh - 130px), 620px); border: 1px solid #aab7c9; border-radius: 5px; cursor: crosshair; }
+  #plot { display: block; width: 100%; height: clamp(190px, calc(100vh - 130px), 620px); border: 1px solid #aab7c9; border-radius: 5px; cursor: crosshair; }
+  .graph { position: relative; }
+  .vote-card {
+    position: absolute; top: 8px; right: 8px; width: 186px; padding: 4px 8px;
+    background: #fff; border: 1px solid #aab7c9; border-radius: 5px;
+    font-size: .8rem; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums;
+    pointer-events: none; transition: background-color 160ms ease, border-color 160ms ease;
+  }
+  .vote-card[data-winner="apple"] { background: #fff5f7; border-color: #d58d9d; }
+  .vote-card[data-winner="orange"] { background: #fff7ec; border-color: #d6a46e; }
+  .vote-card strong { display: block; }
+  @media (prefers-reduced-motion: reduce) {
+    .vote-card { transition: none; }
+  }
   .legend { flex-wrap: wrap; margin-top: 7px; font-size: .83rem; }
   .key { display: inline-block; width: 10px; height: 10px; margin-right: 4px; }
-  .a { background: #1764a4; border-radius: 50%; }
-  .b { background: #a84021; }
+  .fruit { display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
   .query { background: #ffe17a; border: 1px solid #172435; transform: rotate(45deg) scale(.85); }
   .line { width: 14px; height: 0; border-top: 2px dashed #596a81; vertical-align: middle; }
   p { margin: 4px 0 0; }
@@ -42,14 +54,19 @@
       <button id="shuffle" type="button">New data</button>
     </div>
   </div>
-  <canvas id="plot" tabindex="0" aria-label="KNN plot" aria-describedby="hint" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"></canvas>
+  <div class="graph">
+    <canvas id="plot" tabindex="0" aria-label="KNN plot" aria-describedby="hint" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"></canvas>
+    <div class="vote-card" role="status">
+      <strong id="prediction"></strong>
+      <span id="votes"></span>
+    </div>
+  </div>
   <div class="legend" aria-label="Plot legend">
-    <span><i class="key a"></i>Class A</span>
-    <span><i class="key b"></i>Class B</span>
+    <span><canvas class="fruit" id="apple-key" width="26" height="26" aria-hidden="true"></canvas>Apples</span>
+    <span><canvas class="fruit" id="orange-key" width="26" height="26" aria-hidden="true"></canvas>Oranges</span>
     <span><i class="key query"></i>Test point</span>
     <span><i class="key line"></i>Voting neighbors</span>
   </div>
-  <p id="result" role="status"></p>
   <p id="hint">Select a point near the overlap, then change K. On a keyboard, focus the plot and use the arrow keys to move the point.</p>
 </main>
 <script>
@@ -57,9 +74,15 @@
   const ctx = plot.getContext('2d');
   const slider = document.querySelector('#k');
   const kValue = document.querySelector('#k-value');
-  const result = document.querySelector('#result');
-  const colors = { A: '#1764a4', B: '#a84021' };
+  const prediction = document.querySelector('#prediction');
+  const votes = document.querySelector('#votes');
+  const voteCard = prediction.parentElement;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const fruitNames = { apple: 'Apple', orange: 'Orange' };
   const gap = 12;
+  const plotTop = 55;
+  const fadeDuration = 150;
+  let animation = 0;
   let points = [];
   let query = { x: .50, y: .52 };
   let plotWidth = 0;
@@ -67,11 +90,11 @@
 
   function generatePoints() {
     const centered = () => Math.random() + Math.random() - 1;
-    return ['A', 'B'].flatMap(label => Array.from({ length: 26 }, () => {
+    return Object.keys(fruitNames).flatMap(label => Array.from({ length: 26 }, () => {
       return {
         label,
-        x: (label === 'A' ? .32 : .68) + .28 * centered(),
-        y: (label === 'A' ? .43 : .57) + .39 * centered()
+        x: (label === 'apple' ? .32 : .68) + .28 * centered(),
+        y: (label === 'apple' ? .43 : .57) + .39 * centered()
       };
     }));
   }
@@ -79,21 +102,50 @@
   function nearest(point, k) {
     return points.map(sample => ({
       sample, distance: ((sample.x - point.x) * (plotWidth - 2 * gap)) ** 2
-        + ((sample.y - point.y) * (plotHeight - 2 * gap)) ** 2
+        + ((sample.y - point.y) * (plotHeight - plotTop - gap)) ** 2
     })).sort((a, b) => a.distance - b.distance).slice(0, k).map(item => item.sample);
   }
 
   function position(point) {
-    return [gap + point.x * (plotWidth - 2 * gap), gap + point.y * (plotHeight - 2 * gap)];
+    return [gap + point.x * (plotWidth - 2 * gap), plotTop + point.y * (plotHeight - plotTop - gap)];
   }
 
-  function draw() {
+  // Draw the same shapes in the graph and legend without depending on emoji fonts.
+  function drawFruit(context, x, y, label, size) {
+    context.save();
+    context.translate(x, y);
+    context.scale(size, size);
+    context.fillStyle = label === 'apple' ? '#b52e50' : '#c96210';
+    context.beginPath();
+    if (label === 'apple') {
+      context.moveTo(0, -2);
+      context.bezierCurveTo(-6, -6, -7, 2, -3, 5);
+      context.quadraticCurveTo(-1, 6, 0, 5);
+      context.quadraticCurveTo(1, 6, 3, 5);
+      context.bezierCurveTo(7, 2, 6, -6, 0, -2);
+    } else {
+      context.arc(0, 1, 4.7, 0, 2 * Math.PI);
+    }
+    context.fill();
+    context.fillStyle = '#286440';
+    context.beginPath();
+    context.ellipse(1.4, -4.8, 2.3, 1.1, -.55, 0, 2 * Math.PI);
+    context.fill();
+    context.restore();
+  }
+
+  function draw(highlight = 1) {
     const k = Number(slider.value);
     const neighbors = nearest(query, k);
-    const a = neighbors.filter(point => point.label === 'A').length;
-    const b = k - a;
-    const message = 'Prediction: Class ' + (a > b ? 'A' : 'B') + ' · Votes: ' + a + ' A / ' + b + ' B';
-    if (result.textContent !== message) result.textContent = message;
+    const apples = neighbors.filter(point => point.label === 'apple').length;
+    const oranges = k - apples;
+    const winner = apples > oranges ? 'apple' : 'orange';
+    const voteText = 'Votes: ' + apples + ' Apples / ' + oranges + ' Oranges';
+    if (votes.textContent !== voteText) {
+      prediction.textContent = 'Prediction: ' + fruitNames[winner];
+      votes.textContent = voteText;
+      voteCard.dataset.winner = winner;
+    }
     kValue.textContent = k;
 
     ctx.clearRect(0, 0, plotWidth, plotHeight);
@@ -103,13 +155,14 @@
     ctx.beginPath();
     for (let i = 1; i < 10; i++) {
       const x = gap + i * (plotWidth - 2 * gap) / 10;
-      const y = gap + i * (plotHeight - 2 * gap) / 10;
-      ctx.moveTo(x, gap); ctx.lineTo(x, plotHeight - gap);
+      const y = plotTop + i * (plotHeight - plotTop - gap) / 10;
+      ctx.moveTo(x, plotTop); ctx.lineTo(x, plotHeight - gap);
       ctx.moveTo(gap, y); ctx.lineTo(plotWidth - gap, y);
     }
     ctx.stroke();
 
     const [qx, qy] = position(query);
+    ctx.globalAlpha = highlight;
     ctx.strokeStyle = '#596a81';
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
@@ -119,19 +172,18 @@
     }
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
 
     for (const point of points) {
       const [x, y] = position(point);
-      ctx.fillStyle = colors[point.label];
-      ctx.beginPath();
-      if (point.label === 'A') ctx.arc(x, y, 4.5, 0, 2 * Math.PI);
-      else ctx.rect(x - 4, y - 4, 8, 8);
-      ctx.fill();
+      drawFruit(ctx, x, y, point.label, 1);
       if (neighbors.includes(point)) {
+        ctx.globalAlpha = highlight;
         ctx.strokeStyle = '#172435';
         ctx.beginPath();
-        ctx.arc(x, y, 7, 0, 2 * Math.PI);
+        ctx.arc(x, y, 7.3, 0, 2 * Math.PI);
         ctx.stroke();
+        ctx.globalAlpha = 1;
       }
     }
 
@@ -157,14 +209,31 @@
     draw();
   }
 
+  function selectPoint(point) {
+    query = point;
+    cancelAnimationFrame(animation);
+    if (reducedMotion.matches) {
+      draw();
+      return;
+    }
+
+    const start = performance.now();
+    draw(.38);
+    function fadeIn(now) {
+      const progress = Math.max(0, Math.min((now - start) / fadeDuration, 1));
+      draw(1 - .62 * (1 - progress) ** 2);
+      if (progress < 1) animation = requestAnimationFrame(fadeIn);
+    }
+    animation = requestAnimationFrame(fadeIn);
+  }
+
   const clamp = value => Math.max(0, Math.min(1, value));
   plot.addEventListener('click', event => {
     const frame = plot.getBoundingClientRect();
-    query = {
+    selectPoint({
       x: clamp((event.clientX - frame.left - plot.clientLeft - gap) / (plotWidth - 2 * gap)),
-      y: clamp((event.clientY - frame.top - plot.clientTop - gap) / (plotHeight - 2 * gap))
-    };
-    draw();
+      y: clamp((event.clientY - frame.top - plot.clientTop - plotTop) / (plotHeight - plotTop - gap))
+    });
   });
 
   plot.addEventListener('keydown', event => {
@@ -172,15 +241,18 @@
     const move = moves[event.key];
     if (!Array.isArray(move)) return;
     event.preventDefault();
-    query = { x: clamp(query.x + move[0]), y: clamp(query.y + move[1]) };
-    draw();
+    selectPoint({ x: clamp(query.x + move[0]), y: clamp(query.y + move[1]) });
   });
 
-  slider.addEventListener('input', draw);
+  slider.addEventListener('input', () => draw());
   document.querySelector('#shuffle').addEventListener('click', () => {
     points = generatePoints();
     draw();
   });
+  for (const label of Object.keys(fruitNames)) {
+    const icon = document.querySelector('#' + label + '-key').getContext('2d');
+    drawFruit(icon, 13, 13, label, 2);
+  }
   points = generatePoints();
   resize();
   new ResizeObserver(resize).observe(plot);
