@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K-Nearest Neighbors Explorer</title>
+<style>
+  :root { font: 15px/1.4 system-ui, sans-serif; color: #172435; background: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { padding: 6px 10px 8px; }
+  .toolbar, .legend, .controls { display: flex; align-items: center; gap: 8px 14px; }
+  .toolbar { flex-wrap: wrap; justify-content: space-between; margin-bottom: 6px; }
+  h1 { font-size: 1rem; margin: 0; }
+  .controls { gap: 8px; }
+  label { font-weight: 700; }
+  input[type="range"] { width: clamp(76px, 16vw, 146px); margin: 0; accent-color: #243e66; }
+  output { min-width: 2ch; font-variant-numeric: tabular-nums; }
+  button { font: inherit; color: inherit; background: #f2f5fa; border: 1px solid #aab7c9; border-radius: 5px; padding: 4px 9px; cursor: pointer; }
+  button:hover { background: #e5ebf4; }
+  :focus-visible { outline: 3px solid #245fad; outline-offset: 2px; }
+  canvas { display: block; width: 100%; height: clamp(190px, calc(100vh - 130px), 620px); border: 1px solid #aab7c9; border-radius: 5px; cursor: crosshair; }
+  .legend { flex-wrap: wrap; margin-top: 7px; font-size: .83rem; }
+  .key { display: inline-block; width: 10px; height: 10px; margin-right: 4px; }
+  .a { background: #1764a4; border-radius: 50%; }
+  .b { background: #a84021; }
+  .query { background: #ffe17a; border: 1px solid #172435; transform: rotate(45deg) scale(.85); }
+  .line { width: 14px; height: 0; border-top: 2px dashed #596a81; vertical-align: middle; }
+  p { margin: 4px 0 0; }
+  #hint { font-size: .83rem; color: #48576a; }
+  @media (max-width: 360px) { main { padding-inline: 6px; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="toolbar">
+    <h1>K-Nearest Neighbors</h1>
+    <div class="controls">
+      <label for="k">K</label>
+      <input id="k" type="range" min="1" max="15" step="2" value="3" aria-label="K, number of nearest neighbors">
+      <output id="k-value" for="k" aria-hidden="true">3</output>
+      <button id="shuffle" type="button">New data</button>
+    </div>
+  </div>
+  <canvas id="plot" tabindex="0" aria-label="KNN plot" aria-describedby="hint" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"></canvas>
+  <div class="legend" aria-label="Plot legend">
+    <span><i class="key a"></i>Class A</span>
+    <span><i class="key b"></i>Class B</span>
+    <span><i class="key query"></i>Test point</span>
+    <span><i class="key line"></i>Voting neighbors</span>
+  </div>
+  <p id="result" role="status"></p>
+  <p id="hint">Select a point near the overlap, then change K. On a keyboard, focus the plot and use the arrow keys to move the point.</p>
+</main>
+<script>
+  const plot = document.querySelector('#plot');
+  const ctx = plot.getContext('2d');
+  const slider = document.querySelector('#k');
+  const kValue = document.querySelector('#k-value');
+  const result = document.querySelector('#result');
+  const colors = { A: '#1764a4', B: '#a84021' };
+  const gap = 12;
+  let points = [];
+  let query = { x: .50, y: .52 };
+  let plotWidth = 0;
+  let plotHeight = 0;
+
+  function generatePoints() {
+    const centered = () => Math.random() + Math.random() - 1;
+    return ['A', 'B'].flatMap(label => Array.from({ length: 26 }, () => {
+      return {
+        label,
+        x: (label === 'A' ? .32 : .68) + .28 * centered(),
+        y: (label === 'A' ? .43 : .57) + .39 * centered()
+      };
+    }));
+  }
+
+  function nearest(point, k) {
+    return points.map(sample => ({
+      sample, distance: ((sample.x - point.x) * (plotWidth - 2 * gap)) ** 2
+        + ((sample.y - point.y) * (plotHeight - 2 * gap)) ** 2
+    })).sort((a, b) => a.distance - b.distance).slice(0, k).map(item => item.sample);
+  }
+
+  function position(point) {
+    return [gap + point.x * (plotWidth - 2 * gap), gap + point.y * (plotHeight - 2 * gap)];
+  }
+
+  function draw() {
+    const k = Number(slider.value);
+    const neighbors = nearest(query, k);
+    const a = neighbors.filter(point => point.label === 'A').length;
+    const b = k - a;
+    const message = 'Prediction: Class ' + (a > b ? 'A' : 'B') + ' · Votes: ' + a + ' A / ' + b + ' B';
+    if (result.textContent !== message) result.textContent = message;
+    kValue.textContent = k;
+
+    ctx.clearRect(0, 0, plotWidth, plotHeight);
+    ctx.fillStyle = '#f6f8fc';
+    ctx.fillRect(0, 0, plotWidth, plotHeight);
+    ctx.strokeStyle = '#dde5ef';
+    ctx.beginPath();
+    for (let i = 1; i < 10; i++) {
+      const x = gap + i * (plotWidth - 2 * gap) / 10;
+      const y = gap + i * (plotHeight - 2 * gap) / 10;
+      ctx.moveTo(x, gap); ctx.lineTo(x, plotHeight - gap);
+      ctx.moveTo(gap, y); ctx.lineTo(plotWidth - gap, y);
+    }
+    ctx.stroke();
+
+    const [qx, qy] = position(query);
+    ctx.strokeStyle = '#596a81';
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    for (const point of neighbors) {
+      ctx.moveTo(qx, qy);
+      ctx.lineTo(...position(point));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    for (const point of points) {
+      const [x, y] = position(point);
+      ctx.fillStyle = colors[point.label];
+      ctx.beginPath();
+      if (point.label === 'A') ctx.arc(x, y, 4.5, 0, 2 * Math.PI);
+      else ctx.rect(x - 4, y - 4, 8, 8);
+      ctx.fill();
+      if (neighbors.includes(point)) {
+        ctx.strokeStyle = '#172435';
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, 2 * Math.PI);
+        ctx.stroke();
+      }
+    }
+
+    ctx.fillStyle = '#ffe17a';
+    ctx.strokeStyle = '#172435';
+    ctx.beginPath();
+    ctx.moveTo(qx, qy - 8);
+    ctx.lineTo(qx + 8, qy);
+    ctx.lineTo(qx, qy + 8);
+    ctx.lineTo(qx - 8, qy);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  function resize() {
+    plotWidth = plot.clientWidth;
+    plotHeight = plot.clientHeight;
+    const scale = window.devicePixelRatio || 1;
+    plot.width = Math.round(plotWidth * scale);
+    plot.height = Math.round(plotHeight * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    draw();
+  }
+
+  const clamp = value => Math.max(0, Math.min(1, value));
+  plot.addEventListener('click', event => {
+    const frame = plot.getBoundingClientRect();
+    query = {
+      x: clamp((event.clientX - frame.left - plot.clientLeft - gap) / (plotWidth - 2 * gap)),
+      y: clamp((event.clientY - frame.top - plot.clientTop - gap) / (plotHeight - 2 * gap))
+    };
+    draw();
+  });
+
+  plot.addEventListener('keydown', event => {
+    const moves = { ArrowUp: [0, -.025], ArrowDown: [0, .025], ArrowLeft: [-.025, 0], ArrowRight: [.025, 0] };
+    const move = moves[event.key];
+    if (!Array.isArray(move)) return;
+    event.preventDefault();
+    query = { x: clamp(query.x + move[0]), y: clamp(query.y + move[1]) };
+    draw();
+  });
+
+  slider.addEventListener('input', draw);
+  document.querySelector('#shuffle').addEventListener('click', () => {
+    points = generatePoints();
+    draw();
+  });
+  points = generatePoints();
+  resize();
+  new ResizeObserver(resize).observe(plot);
+</script>
+</body>
+</html>

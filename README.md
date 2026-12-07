@@ -1,0 +1,21 @@
+# K-Nearest Neighbors Explorer
+
+A compact KNN classification demo for Canvas. Select a test point and change K to see which nearby training points vote and which class wins. Odd K values avoid ties between the two classes. Neighbors are ranked by straight-line distance on the displayed plot.
+
+Inspired by [Interactive ML's KNN demo](https://www.interactive-ml.com/knn.html). The implementation and layout are original.
+
+Open `index.html` directly for a local preview. It needs no dependencies or build step.
+
+After fine-tuning, configure GitHub Pages to publish from `main` and the repository root. GitHub Pages availability for private repositories depends on the account's plan. A student-facing Canvas embed needs a URL students can access.
+
+Paste this in the Canvas HTML editor after the site is published:
+
+```html
+<iframe
+  src="https://cximenez.github.io/knn-canvas-widget/"
+  title="Interactive K-Nearest Neighbors Explorer"
+  width="100%"
+  height="460"
+  style="border: 0;">
+</iframe>
+```
