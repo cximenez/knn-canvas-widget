@@ -6,9 +6,7 @@ Inspired by [Interactive ML's KNN demo](https://www.interactive-ml.com/knn.html)
 
 Open `index.html` directly for a local preview. It needs no dependencies or build step.
 
-After fine-tuning, configure GitHub Pages to publish from `main` and the repository root. GitHub Pages availability for private repositories depends on the account's plan. A student-facing Canvas embed needs a URL students can access.
-
-Paste this in the Canvas HTML editor after the site is published. The widget detects iframes and hides the instruction line automatically.
+The widget is hosted on [GitHub Pages](https://cximenez.github.io/knn-canvas-widget/) from the root of `main`. Paste this snippet into the Canvas HTML editor. The widget automatically hides the instruction line in an iframe.
 
 ```html
 <iframe

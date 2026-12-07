@@ -9,7 +9,7 @@
   * { box-sizing: border-box; }
   body { margin: 0; }
   main { max-width: 560px; margin-inline: auto; padding: 6px 10px 8px; }
-  .toolbar, .legend, .controls { display: flex; align-items: center; gap: 8px 14px; }
+  .toolbar, .controls { display: flex; align-items: center; gap: 8px 14px; }
   .toolbar { flex-wrap: wrap; justify-content: space-between; margin-bottom: 6px; }
   h1 { font-size: 1rem; margin: 0; }
   .controls { gap: 8px; }
@@ -33,11 +33,6 @@
   @media (prefers-reduced-motion: reduce) {
     .vote-card { transition: none; }
   }
-  .legend { flex-wrap: wrap; margin-top: 7px; font-size: .83rem; }
-  .key { display: inline-block; width: 10px; height: 10px; margin-right: 4px; }
-  .fruit { display: inline-block; width: 13px; height: 13px; margin-right: 4px; vertical-align: -2px; }
-  .query { background: #ffe17a; border: 1px solid #172435; transform: rotate(45deg) scale(.85); }
-  .line { width: 14px; height: 0; border-top: 2px dashed #596a81; vertical-align: middle; }
   p { margin: 4px 0 0; }
   #hint { font-size: .83rem; color: #48576a; }
   @media (max-width: 360px) { main { padding-inline: 6px; } }
@@ -60,12 +55,6 @@
       <strong><span id="prediction"></span> <span id="prediction-emoji" aria-hidden="true"></span></strong>
       <span id="votes"></span>
     </div>
-  </div>
-  <div class="legend" aria-label="Plot legend">
-    <span><canvas class="fruit" id="apple-key" width="26" height="26" aria-hidden="true"></canvas>Apples</span>
-    <span><canvas class="fruit" id="orange-key" width="26" height="26" aria-hidden="true"></canvas>Oranges</span>
-    <span><i class="key query"></i>Test point</span>
-    <span><i class="key line"></i>Voting neighbors</span>
   </div>
   <p id="hint">Select a point near the overlap, then change K. On a keyboard, focus the plot and use the arrow keys to move the point.</p>
 </main>
@@ -118,11 +107,10 @@
     return [plotLeft + point.x * dataWidth, plotTop + (1 - point.y) * dataHeight];
   }
 
-  // Draw the same shapes in the graph and legend without depending on emoji fonts.
-  function drawFruit(context, x, y, label, size) {
+  // Draw fruit shapes without depending on emoji fonts.
+  function drawFruit(context, x, y, label) {
     context.save();
     context.translate(x, y);
-    context.scale(size, size);
     context.fillStyle = label === 'apple' ? '#b52e50' : '#c96210';
     context.beginPath();
     if (label === 'apple') {
@@ -218,7 +206,7 @@
 
     for (const point of points) {
       const [x, y] = position(point);
-      drawFruit(ctx, x, y, point.label, 1);
+      drawFruit(ctx, x, y, point.label);
       if (neighbors.includes(point)) {
         ctx.globalAlpha = highlight;
         ctx.strokeStyle = '#172435';
@@ -293,10 +281,6 @@
     points = generatePoints();
     draw();
   });
-  for (const label of Object.keys(fruits)) {
-    const icon = document.querySelector('#' + label + '-key').getContext('2d');
-    drawFruit(icon, 13, 13, label, 2);
-  }
   points = generatePoints();
   resize();
   new ResizeObserver(resize).observe(plot);
