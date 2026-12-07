@@ -8,7 +8,7 @@ Open `index.html` directly for a local preview. It needs no dependencies or buil
 
 After fine-tuning, configure GitHub Pages to publish from `main` and the repository root. GitHub Pages availability for private repositories depends on the account's plan. A student-facing Canvas embed needs a URL students can access.
 
-Paste this in the Canvas HTML editor after the site is published:
+Paste this in the Canvas HTML editor after the site is published. The widget detects iframes and hides the instruction line automatically.
 
 ```html
 <iframe

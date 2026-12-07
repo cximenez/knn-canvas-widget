@@ -57,7 +57,7 @@
   <div class="graph">
     <canvas id="plot" tabindex="0" aria-label="KNN plot" aria-describedby="hint" aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"></canvas>
     <div class="vote-card" role="status">
-      <strong id="prediction"></strong>
+      <strong><span id="prediction"></span> <span id="prediction-emoji" aria-hidden="true"></span></strong>
       <span id="votes"></span>
     </div>
   </div>
@@ -74,11 +74,16 @@
   const ctx = plot.getContext('2d');
   const slider = document.querySelector('#k');
   const kValue = document.querySelector('#k-value');
+  document.querySelector('#hint').hidden = window.self !== window.top;
   const prediction = document.querySelector('#prediction');
+  const predictionEmoji = document.querySelector('#prediction-emoji');
   const votes = document.querySelector('#votes');
-  const voteCard = prediction.parentElement;
+  const voteCard = prediction.closest('.vote-card');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const fruitNames = { apple: 'Apple', orange: 'Orange' };
+  const fruits = {
+    apple: { name: 'Apple', emoji: '🍎' },
+    orange: { name: 'Orange', emoji: '🍊' }
+  };
   const gap = 12;
   const plotTop = 55;
   const fadeDuration = 150;
@@ -90,7 +95,7 @@
 
   function generatePoints() {
     const centered = () => Math.random() + Math.random() - 1;
-    return Object.keys(fruitNames).flatMap(label => Array.from({ length: 26 }, () => {
+    return Object.keys(fruits).flatMap(label => Array.from({ length: 26 }, () => {
       return {
         label,
         x: (label === 'apple' ? .32 : .68) + .28 * centered(),
@@ -142,7 +147,8 @@
     const winner = apples > oranges ? 'apple' : 'orange';
     const voteText = 'Votes: ' + apples + ' Apples / ' + oranges + ' Oranges';
     if (votes.textContent !== voteText) {
-      prediction.textContent = 'Prediction: ' + fruitNames[winner];
+      prediction.textContent = 'Prediction: ' + fruits[winner].name;
+      predictionEmoji.textContent = fruits[winner].emoji;
       votes.textContent = voteText;
       voteCard.dataset.winner = winner;
     }
@@ -249,7 +255,7 @@
     points = generatePoints();
     draw();
   });
-  for (const label of Object.keys(fruitNames)) {
+  for (const label of Object.keys(fruits)) {
     const icon = document.querySelector('#' + label + '-key').getContext('2d');
     drawFruit(icon, 13, 13, label, 2);
   }
